@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>ワインの{{ "編集" if wine else "登録" }}</title>
+  <style>
+    body { font-family: sans-serif; margin: 20px; max-width: 600px; }
+    label { display: block; margin: 12px 0; }
+    label[hidden] { display: none; }
+    input[type="text"], textarea { width: 100%; box-sizing: border-box; padding: 6px; }
+  </style>
+</head>
+<body>
+  <h1>ワインの{{ "編集" if wine else "登録" }}</h1>
+
+  <form method="post">
+    <label>名前 <input type="text" name="name" value="{{ wine.name if wine }}" required></label>
+    <label>種類
+      <select name="type" id="type">
+        {% for t in ["赤", "白", "泡"] %}
+        <option {% if wine and wine.type == t %}selected{% endif %}>{{ t }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>品種 <input type="text" name="grape" value="{{ wine.grape if wine }}"></label>
+    <label>税込価格 <input type="number" name="price" min="0" value="{{ wine.price if wine }}" required> 円</label>
+
+    <h2>場所</h2>
+    <label>今ある産地から選ぶ
+      <select id="place"><option value="">（選ぶと下が自動で入ります）</option></select>
+    </label>
+    <label>国 <input type="text" name="country" id="country" value="{{ wine.country if wine }}" required></label>
+    <label>産地 <input type="text" name="region" id="region" value="{{ wine.region if wine }}"></label>
+    <label>緯度 <input type="number" name="lat" id="lat" step="any" min="-85" max="85" value="{{ wine.lat if wine }}" required></label>
+    <label>経度 <input type="number" name="lng" id="lng" step="any" min="-180" max="180" value="{{ wine.lng if wine }}" required></label>
+    <label><input type="checkbox" name="region_guess" {% if wine and wine.region_guess %}checked{% endif %}> 産地は推定</label>
+
+    <h2>味（1〜5）</h2>
+    <label id="box-dry">甘辛（1が甘口、5が辛口）
+      <input type="number" name="dry" min="1" max="5" value="{{ wine.dry if wine and wine.dry else 3 }}" required></label>
+    <label id="box-tannin">渋み
+      <input type="number" name="tannin" min="1" max="5" value="{{ wine.tannin if wine else 1 }}" required></label>
+    <label>酸味 <input type="number" name="acidity" min="1" max="5" value="{{ wine.acidity if wine else 3 }}" required></label>
+    <label>重さ <input type="number" name="body" min="1" max="5" value="{{ wine.body if wine else 3 }}" required></label>
+
+    <h2>説明</h2>
+    <label>特徴 <textarea name="feature" rows="2">{{ wine.feature if wine }}</textarea></label>
+    <label>合う料理（空でもOK） <input type="text" name="food" value="{{ wine.food if wine }}"></label>
+    <label><input type="checkbox" name="in_stock" {% if not wine or wine.in_stock %}checked{% endif %}> 在庫あり</label>
+
+    <button>保存</button>
+    <a href="/admin">やめる</a>
+  </form>
+
+  <script>
+    const wines = {{ wines | tojson }};
+
+    // 今ある産地を、重複なしで選択肢に並べる
+    const place = document.getElementById("place");
+    const places = {};
+    for (const w of wines) {
+      places[`${w.country} ${w.region}`] = w;
+    }
+    for (const key of Object.keys(places).sort()) {
+      place.append(new Option(key, key));
+    }
+    // 産地を選んだら、国・産地・緯度・経度を入れる
+    place.addEventListener("change", () => {
+      const w = places[place.value];
+      if (!w) return;
+      for (const id of ["country", "region", "lat", "lng"]) {
+        document.getElementById(id).value = w[id];
+      }
+    });
+
+    // 赤なら甘辛を、白と泡なら渋みを隠す
+    const type = document.getElementById("type");
+    function showTaste() {
+      document.getElementById("box-dry").hidden = (type.value === "赤");
+      document.getElementById("box-tannin").hidden = (type.value !== "赤");
+    }
+    type.addEventListener("change", showTaste);
+    showTaste();
+  </script>
+</body>
+</html>

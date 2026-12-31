@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ワイン診断</title>
+  <style>
+    body { font-family: sans-serif; margin: 40px auto; padding: 0 20px;
+           max-width: 480px; text-align: center; }
+    #choices button { display: block; width: 100%; margin: 12px 0; padding: 16px;
+                      font-size: 18px; border: 2px solid #a01030; border-radius: 8px;
+                      background: white; cursor: pointer; }
+    #choices button:hover { background: #fbeef1; }
+    #step { color: #666; }
+  </style>
+</head>
+<body>
+  <h1>ワイン診断</h1>
+  <p id="step"></p>
+  <h2 id="question"></h2>
+  <div id="choices"></div>
+  <p><button id="back">ひとつ戻る</button>　<a href="/">地図に戻る</a></p>
+
+  <script>
+    // 質問の一覧。choices は [表示する文字, 送る値]
+    // only があれば、その種類を選んだ人にだけ聞く
+    const questions = [
+      { key: "type", text: "どんな気分ですか？",
+        choices: [["赤ワイン", "赤"], ["白ワイン", "白"], ["スパークリング", "泡"], ["おまかせ", ""]] },
+      { key: "body", text: "飲みごたえは？",
+        choices: [["軽め", 2], ["ほどよく", 3], ["しっかり", 5]] },
+      { key: "tannin", text: "渋みは？", only: ["赤"],
+        choices: [["苦手", 1], ["少しなら", 3], ["好き", 5]] },
+      { key: "dry", text: "甘さは？", only: ["白", "泡"],
+        choices: [["甘め", 1], ["中くらい", 3], ["辛口", 5]] },
+      { key: "acidity", text: "酸味は？",
+        choices: [["ひかえめ", 2], ["ほどよく", 3], ["すっきり", 5]] },
+      { key: "budget", text: "ボトルの予算は？",
+        choices: [["5,000円まで", 5000], ["8,000円まで", 8000], ["気にしない", 999999]] }
+    ];
+
+    const answers = {};   // 答えを入れる場所
+    const history = [];   // 答えた質問の番号（戻るときに使う）
+    let now = 0;          // 今の質問の番号
+
+    // この質問を聞くかどうか
+    function needed(q) {
+      return !q.only || q.only.includes(answers.type);
+    }
+
+    function showQuestion() {
+      const q = questions[now];
+      document.getElementById("step").textContent = `質問 ${history.length + 1}`;
+      document.getElementById("question").textContent = q.text;
+      document.getElementById("back").hidden = (history.length === 0);
+      const box = document.getElementById("choices");
+      box.replaceChildren();
+      for (const [label, value] of q.choices) {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.onclick = () => answer(q.key, value);
+        box.append(button);
+      }
+    }
+
+    function answer(key, value) {
+      answers[key] = value;
+      history.push(now);
+      // 聞かなくていい質問は飛ばす
+      now++;
+      while (now < questions.length && !needed(questions[now])) now++;
+
+      if (now < questions.length) {
+        showQuestion();
+      } else {
+        // 全部答えたら、答えをURLに付けて結果の画面へ
+        location.href = "/quiz/result?" + new URLSearchParams(answers);
+      }
+    }
+
+    document.getElementById("back").onclick = () => {
+      now = history.pop();
+      delete answers[questions[now].key];
+      showQuestion();
+    };
+
+    showQuestion();
+  </script>
+</body>
+</html>

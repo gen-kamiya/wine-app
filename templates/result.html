@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>診断結果</title>
+  <style>
+    body { font-family: sans-serif; margin: 40px auto; padding: 0 20px; max-width: 480px; }
+    .card { border: 1px solid #ccc; border-radius: 8px; padding: 16px; margin: 16px 0; }
+    .card h2 { margin: 0 0 8px; font-size: 20px; }
+  </style>
+</head>
+<body>
+  <h1>あなたに合うワイン</h1>
+
+  {% for w in wines %}
+  <div class="card">
+    <h2>{{ loop.index }}. {{ w.name }}（{{ w.type }}）</h2>
+    <p>{{ w.country }}{% if w.region %}・{{ w.region }}{% endif %}｜{{ "{:,}".format(w.price) }}円（税込）</p>
+    <p>{{ w.feature }}</p>
+    {% if w.food %}<p>合う料理：{{ w.food }}</p>{% endif %}
+    <p>
+      {% if w.dry %}辛口 {{ "●" * w.dry }}{{ "○" * (5 - w.dry) }}<br>{% endif %}
+      {% if w.type == "赤" %}渋み {{ "●" * w.tannin }}{{ "○" * (5 - w.tannin) }}<br>{% endif %}
+      酸味 {{ "●" * w.acidity }}{{ "○" * (5 - w.acidity) }}<br>
+      重さ {{ "●" * w.body }}{{ "○" * (5 - w.body) }}
+    </p>
+    <a href="/?wine={{ w.id }}">地図で見る</a>
+  </div>
+  {% else %}
+  <p>条件に合うワインがありませんでした。予算を上げて試してみてください。</p>
+  {% endfor %}
+
+  <p><a href="/quiz">もう一度診断する</a>　<a href="/">地図に戻る</a></p>
+</body>
+</html>

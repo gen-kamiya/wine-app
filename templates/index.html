@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>ワイン図鑑</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    body { font-family: sans-serif; margin: 20px; }
+    #map { height: 450px; max-width: 1024px; background: #cfe6f0; }
+    #detail { margin-top: 16px; padding: 16px; border: 1px solid #ccc;
+              max-width: 1024px; box-sizing: border-box; }
+    #filter { margin-bottom: 12px; }
+    #filter label { margin-right: 16px; display: inline-block; }
+    #filter label[hidden] { display: none; }
+    #list { max-width: 1024px; }
+    #list button { margin: 4px; padding: 6px 10px; }
+    /* 地図の文字と、色の説明 */
+    .country, .region { white-space: nowrap; text-align: center; color: #444;
+                        text-shadow: 0 0 3px white, 0 0 3px white, 0 0 3px white; }
+    .country { font-size: 13px; }
+    .region { font-size: 12px; font-weight: bold; color: #7a2036; }
+    .legend { background: white; padding: 8px 12px; border: 1px solid #ccc;
+              font-size: 13px; line-height: 1.7; }
+    .dot { display: inline-block; width: 12px; height: 12px;
+           border-radius: 50%; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <h1>ワイン図鑑</h1>
+  <p><a href="/quiz">ワイン診断</a>　<a href="/admin">ワインの管理</a></p>
+
+  <div id="filter">
+    <label>種類
+      <select id="f-type">
+        <option value="">すべて</option>
+        <option>赤</option>
+        <option>白</option>
+        <option>泡</option>
+      </select>
+    </label>
+    <label>重さ <input id="f-body" type="range" min="1" max="5" value="5">
+      <span id="v-body">5</span>以下</label>
+    <label id="box-dry">甘辛
+      <select id="f-dry">
+        <option value="">すべて</option>
+        <option value="sweet">甘め</option>
+        <option value="middle">中くらい</option>
+        <option value="dry">辛口</option>
+      </select>
+    </label>
+    <label id="box-tannin">渋み <input id="f-tannin" type="range" min="1" max="5" value="5">
+      <span id="v-tannin">5</span>以下</label>
+    <label>酸味 <input id="f-acidity" type="range" min="1" max="5" value="5">
+      <span id="v-acidity">5</span>以下</label>
+    <label><input id="f-stock" type="checkbox"> 在庫ありだけ</label>
+  </div>
+
+  <div id="map"></div>
+  <p id="count"></p>
+  <div id="detail">
+    <h2 id="name">ピンを押してください</h2>
+    <p id="place"></p>
+    <p id="info"></p>
+    <p id="feature"></p>
+    <p id="food"></p>
+    <p id="meter" style="white-space: pre-line"></p>
+  </div>
+  <div id="list"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // 1. Pythonからデータを受け取る
+    const wines = {{ wines | tojson }};
+
+    // 2. 地図を表示する
+    const world = [[-85, -180], [85, 180]];
+    const map = L.map("map", {
+      minZoom: 2,
+      maxZoom: 8,
+      maxBounds: world,
+      maxBoundsViscosity: 1
+    }).setView([20, 0], 2);
+
+    // 重なる順番：国の形 → 文字 → ピン（数字が大きいほど上）
+    map.createPane("land").style.zIndex = 250;
+    map.createPane("labels").style.zIndex = 350;
+
+    // 入力された文字を、HTMLではなくただの文字として扱う
+    function textBox(text) {
+      const span = document.createElement("span");
+      span.textContent = text;
+      return span;
+    }
+
+    // 地図に文字を置く。zoom は「どこまで拡大したら出すか」
+    const labels = [];
+    function addLabel(text, lat, lng, zoom, className, top) {
+      const icon = L.divIcon({
+        className: className, html: textBox(text), iconSize: [160, 18], iconAnchor: [80, top]
+      });
+      const label = L.marker([lat, lng], { icon: icon, pane: "labels", interactive: false });
+      labels.push({ label: label, zoom: zoom });
+    }
+    function updateLabels() {
+      for (const { label, zoom } of labels) {
+        if (map.getZoom() >= zoom) label.addTo(map);
+        else label.remove();
+      }
+    }
+    map.on("zoomend", updateLabels);
+
+    // 国の形を読み込んで描く（お店にワインがある国は色を変える）
+    const wineCountries = new Set(wines.map(w => w.country));
+    fetch("/static/world.geojson")
+      .then(response => response.json())
+      .then(data => {
+        L.geoJSON(data, {
+          pane: "land",
+          interactive: false,
+          attribution: "Natural Earth",
+          style: f => ({
+            color: "#b5ab9c", weight: 1, fillOpacity: 1,
+            fillColor: wineCountries.has(f.properties.name) ? "#f3dfc1" : "#f7f5f0"
+          })
+        }).addTo(map);
+        for (const f of data.features) {
+          const p = f.properties;
+          addLabel(p.name, p.lat, p.lng, p.zoom, "country", 9);
+        }
+        updateLabels();
+      });
+
+    // 色の説明（凡例）を右上に出す
+    const colors = { "赤": "#a01030", "白": "#d4b030", "泡": "#3080c0" };
+    const legend = L.control({ position: "topright" });
+    legend.onAdd = () => {
+      const box = L.DomUtil.create("div", "legend");
+      box.innerHTML = `
+        <span class="dot" style="background: ${colors["赤"]}"></span>赤ワイン<br>
+        <span class="dot" style="background: ${colors["白"]}"></span>白ワイン<br>
+        <span class="dot" style="background: ${colors["泡"]}"></span>スパークリング<br>
+        色が薄いピンは品切れ`;
+      return box;
+    };
+    legend.addTo(map);
+
+    // 3. ワイン1本につきピンを1本立てる
+    const pins = [];  // ワインとピンの組を覚えておく
+    const used = {};  // 同じ場所に何本目のピンか数える
+    for (const w of wines) {
+      const key = `${w.lat},${w.lng}`;
+      const n = used[key] || 0;
+      used[key] = n + 1;
+      // 産地の名前は、同じ場所に1回だけピンの下に出す
+      if (n === 0 && w.region) addLabel(w.region, w.lat, w.lng, 6, "region", -10);
+      // 同じ場所の2本目からは、右に少しずつずらす
+      const pin = L.circleMarker([w.lat, w.lng + n * 0.4], {
+        radius: 9, color: "white", weight: 2,
+        fillColor: colors[w.type], fillOpacity: w.in_stock ? 1 : 0.3
+      });
+      pin.bindTooltip(textBox(w.name));
+      pin.on("click", () => showWine(w));
+      pins.push({ wine: w, pin: pin });
+    }
+
+    // 4. 押されたワインの特徴を表示する
+    function showWine(w) {
+      document.getElementById("name").textContent = `${w.name}（${w.type}）`;
+      document.getElementById("place").textContent =
+        w.country + (w.region ? `・${w.region}` : "") + (w.region_guess ? "（推定）" : "");
+      document.getElementById("info").textContent =
+        `品種：${w.grape}｜${w.price.toLocaleString()}円（税込）` + (w.in_stock ? "" : "｜品切れ");
+      document.getElementById("feature").textContent = w.feature;
+      document.getElementById("food").textContent = w.food ? `合う料理：${w.food}` : "";
+      document.getElementById("meter").textContent =
+        (w.dry ? `辛口 ${meter(w.dry)}\n` : "") +
+        (w.type === "赤" ? `渋み ${meter(w.tannin)}\n` : "") +
+        `酸味 ${meter(w.acidity)}\n重さ ${meter(w.body)}`;
+      // 特徴が見える位置まで画面を動かす
+      document.getElementById("detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    // 5. 数字を ●●●○○ に変える
+    function meter(n) {
+      return "●".repeat(n) + "○".repeat(5 - n);
+    }
+
+    // 甘辛の数字（1〜5）を3つに分ける
+    function dryGroup(n) {
+      if (n <= 2) return "sweet";
+      if (n === 3) return "middle";
+      return "dry";
+    }
+
+    // 6. 条件に合うワインだけを、地図と一覧に出す
+    function applyFilter() {
+      const type = document.getElementById("f-type").value;
+      const body = Number(document.getElementById("f-body").value);
+      const tannin = Number(document.getElementById("f-tannin").value);
+      const acidity = Number(document.getElementById("f-acidity").value);
+      const dry = document.getElementById("f-dry").value;
+      const stockOnly = document.getElementById("f-stock").checked;
+      document.getElementById("v-body").textContent = body;
+      document.getElementById("v-tannin").textContent = tannin;
+      document.getElementById("v-acidity").textContent = acidity;
+
+      // 赤のときは甘辛を、白と泡のときは渋みを隠す
+      document.getElementById("box-dry").hidden = (type === "赤");
+      document.getElementById("box-tannin").hidden = (type === "白" || type === "泡");
+
+      const list = document.getElementById("list");
+      list.replaceChildren();  // 一覧を空にする
+      let count = 0;
+
+      for (const { wine, pin } of pins) {
+        const ok = (type === "" || wine.type === type)
+                && wine.body <= body
+                && (wine.type !== "赤" || wine.tannin <= tannin)
+                && (type === "赤" || dry === "" || (wine.dry && dryGroup(wine.dry) === dry))
+                && wine.acidity <= acidity
+                && (!stockOnly || wine.in_stock);
+        if (!ok) {
+          pin.remove();
+          continue;
+        }
+        pin.addTo(map);
+        count++;
+        const button = document.createElement("button");
+        button.textContent = `${wine.name}（${wine.type}）`;
+        button.onclick = () => showWine(wine);
+        list.append(button);
+      }
+      document.getElementById("count").textContent = `${count}本見つかりました`;
+    }
+
+    // 7. 条件が変わるたびに絞り込む（最初にも1回動かす）
+    document.getElementById("filter").addEventListener("input", applyFilter);
+    applyFilter();
+
+    // 8. 診断の結果から来たとき（/?wine=番号）は、そのワインを開く
+    const wineId = Number(new URLSearchParams(location.search).get("wine"));
+    const found = wines.find(w => w.id === wineId);
+    if (found) {
+      map.setView([found.lat, found.lng], 6);
+      showWine(found);
+    }
+  </script>
+</body>
+</html>
