@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ワイン図鑑</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
@@ -24,10 +25,12 @@
     .dot { display: inline-block; width: 12px; height: 12px;
            border-radius: 50%; margin-right: 6px; }
   </style>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <h1>ワイン図鑑</h1>
-  <p><a href="/quiz">ワイン診断</a>　<a href="/admin">ワインの管理</a></p>
+  <p><a class="main-button" href="/quiz">質問に答えて選ぶ（ワイン診断）</a></p>
+  <p class="lead">または、地図のピンを押してください</p>
 
   <div id="filter">
     <label>種類
@@ -52,7 +55,6 @@
       <span id="v-tannin">5</span>以下</label>
     <label>酸味 <input id="f-acidity" type="range" min="1" max="5" value="5">
       <span id="v-acidity">5</span>以下</label>
-    <label><input id="f-stock" type="checkbox"> 在庫ありだけ</label>
   </div>
 
   <div id="map"></div>
@@ -79,7 +81,10 @@
       maxZoom: 8,
       maxBounds: world,
       maxBoundsViscosity: 1
-    }).setView([20, 0], 2);
+    });
+    // スマホは画面がせまいので、ワインが多いヨーロッパから始める
+    if (window.innerWidth < 600) map.setView([44, 6], 4);
+    else map.setView([20, 0], 2);
 
     // 重なる順番：国の形 → 文字 → ピン（数字が大きいほど上）
     map.createPane("land").style.zIndex = 250;
@@ -138,8 +143,7 @@
       box.innerHTML = `
         <span class="dot" style="background: ${colors["赤"]}"></span>赤ワイン<br>
         <span class="dot" style="background: ${colors["白"]}"></span>白ワイン<br>
-        <span class="dot" style="background: ${colors["泡"]}"></span>スパークリング<br>
-        色が薄いピンは品切れ`;
+        <span class="dot" style="background: ${colors["泡"]}"></span>スパークリング`;
       return box;
     };
     legend.addTo(map);
@@ -156,7 +160,7 @@
       // 同じ場所の2本目からは、右に少しずつずらす
       const pin = L.circleMarker([w.lat, w.lng + n * 0.4], {
         radius: 9, color: "white", weight: 2,
-        fillColor: colors[w.type], fillOpacity: w.in_stock ? 1 : 0.3
+        fillColor: colors[w.type], fillOpacity: 1
       });
       pin.bindTooltip(textBox(w.name));
       pin.on("click", () => showWine(w));
@@ -169,7 +173,7 @@
       document.getElementById("place").textContent =
         w.country + (w.region ? `・${w.region}` : "") + (w.region_guess ? "（推定）" : "");
       document.getElementById("info").textContent =
-        `品種：${w.grape}｜${w.price.toLocaleString()}円（税込）` + (w.in_stock ? "" : "｜品切れ");
+        `品種：${w.grape}｜${w.price.toLocaleString()}円（税込）`;
       document.getElementById("feature").textContent = w.feature;
       document.getElementById("food").textContent = w.food ? `合う料理：${w.food}` : "";
       document.getElementById("meter").textContent =
@@ -199,7 +203,6 @@
       const tannin = Number(document.getElementById("f-tannin").value);
       const acidity = Number(document.getElementById("f-acidity").value);
       const dry = document.getElementById("f-dry").value;
-      const stockOnly = document.getElementById("f-stock").checked;
       document.getElementById("v-body").textContent = body;
       document.getElementById("v-tannin").textContent = tannin;
       document.getElementById("v-acidity").textContent = acidity;
@@ -217,8 +220,7 @@
                 && wine.body <= body
                 && (wine.type !== "赤" || wine.tannin <= tannin)
                 && (type === "赤" || dry === "" || (wine.dry && dryGroup(wine.dry) === dry))
-                && wine.acidity <= acidity
-                && (!stockOnly || wine.in_stock);
+                && wine.acidity <= acidity;
         if (!ok) {
           pin.remove();
           continue;

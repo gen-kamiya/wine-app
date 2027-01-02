@@ -1,0 +1,28 @@
+/* 全部のページで使う見た目 */
+body { background: #fbf8f3; color: #33261f; line-height: 1.6; }
+h1 { color: #7a2036; font-size: 26px; margin: 0 0 12px; }
+a { color: #7a2036; }
+button, select, input, textarea { font-size: 16px; }
+
+/* 一番押してほしいボタン */
+.main-button { display: inline-block; padding: 14px 24px; border-radius: 8px;
+               background: #7a2036; color: white; font-weight: bold; text-decoration: none; }
+.lead { margin: 8px 0 16px; }
+
+/* ワインの説明と一覧 */
+#detail, .card { background: white; border: 1px solid #e0d5c5; border-radius: 8px; }
+#detail h2 { margin-top: 0; font-size: 20px; }
+#detail p:empty { display: none; }
+#list button { background: white; color: #33261f; border: 1px solid #cbbba5; border-radius: 6px; }
+
+/* スマホ（幅600pxまで） */
+@media (max-width: 600px) {
+  body { margin: 16px; }
+  #map { height: 340px; }
+  #filter label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  #filter label[hidden] { display: none; }
+  #filter input[type="range"] { flex: 1; }
+  #list button { display: block; width: 100%; margin: 8px 0; padding: 12px; text-align: left; }
+  .main-button { display: block; text-align: center; }
+  .legend { font-size: 11px; line-height: 1.5; padding: 4px 8px; }
+}
